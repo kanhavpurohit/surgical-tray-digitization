@@ -1,0 +1,22 @@
+# results and generated files
+results_*/
+*.stl
+*.stp
+*.STEP
+*.rar
+
+# python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+*.egg-info/
+
+# env
+venv/
+stryker_env/
+.env
+
+# misc
+.DS_Store
+Thumbs.db
