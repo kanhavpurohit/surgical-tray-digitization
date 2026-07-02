@@ -49,12 +49,52 @@ Tray .stp file
 | `build_parts_excel.py` | Build the Excel deliverable from a tray file |
 | `make_verify_files.py` | Generate per-instrument STEP (instrument + predicted brackets) for CAD verification |
 | `pairing/pair_instruments_brackets.py` | Core pairing logic (spatial contact + overlap scoring) |
+| `classify_parts.py` | Geometry-based classifiers: instrument-vs-bracket and material, from shape descriptors |
 
 ## Results (Tray #11 — Reverse Express Tray)
 
 - **75 brackets** + **71 instruments** extracted
 - **129 instrument → bracket pairs** identified
 - **68/71 instruments** matched (120/129 pairs within 1mm contact distance)
+
+## Part classification from shape descriptors
+
+`classify_parts.py` learns to predict the human labels from the per-part
+geometry descriptors the pipeline already extracts — effective wall thickness,
+bounding-box solidity, volume, bounding-box lengths and face count. Evaluated
+with 5-fold stratified cross-validation on 543 labelled parts across 5 trays
+(`DELIVERABLE_5trays.csv`):
+
+| Task | Classes | Parts | CV accuracy |
+|------|---------|------:|------------:|
+| **Category** | instrument / bracket | 543 | **97.8%** |
+| **Material** | metal / PP / silicone | 258 | **99.6%** |
+
+- Category: top descriptors are z-length, effective wall thickness and solidity.
+- Material varies only among the holders/brackets (silicone & PP never occur on
+  instruments, which are uniformly metal), so the material model is trained on
+  the 258 parts where material is labelled.
+
+```bash
+python classify_parts.py --data DELIVERABLE_5trays.csv
+```
+
+## Cross-tray part identity (DGCNN point-cloud embeddings)
+
+Parts are sampled to 2048-point clouds and encoded by a DGCNN (EdgeConv graph
+features + attention) trained with an NT-Xent contrastive objective into
+L2-normalised 256-D embeddings. Nearest-neighbour search over the embeddings
+recovers part identity (the same part number, regardless of pose/placement in
+the tray). See [`dgcnn/`](dgcnn/) for the self-contained encoder, weights and
+evaluation.
+
+The base encoder is from the team's CAD Similarity Matcher (Shivansh Pal). This
+repo adds **pose/sampling-augmented contrastive fine-tuning**, improving top-1
+identity precision on the tray-10 set from **68.4% → 76.3% (+7.9pp)**:
+
+```bash
+python -m dgcnn.eval_identity --pcs dgcnn/point_clouds
+```
 
 ## Setup
 
@@ -84,5 +124,6 @@ python build_parts_excel.py --input "Tray#11.stp" --base-dir results_tray11 --ou
 
 - **pythonocc-core 7.9.0** — OpenCascade bindings for B-rep geometry
 - **BRepExtrema_DistShapeShape** — exact surface contact distance for pairing
-- **DGCNN** (Dynamic Graph CNN) — point cloud encoder for cross-tray part identity (see CAD Similarity Matcher)
+- **DGCNN** (Dynamic Graph CNN) — point cloud encoder for cross-tray part identity (see [`dgcnn/`](dgcnn/))
+- **scikit-learn** — geometry-based instrument/bracket + material classifiers (`classify_parts.py`)
 - pandas, numpy, openpyxl, PyVista
